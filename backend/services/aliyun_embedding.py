@@ -14,17 +14,18 @@ class AliyunEmbeddingFunction:
     MAX_WORKERS = 4   # 多批并行度
     MAX_RETRIES = 2
 
-    def __init__(self):
-        self.api_key = settings.DASHSCOPE_API_KEY
-        self.base_url = settings.EMBEDDING_BASE_URL
-        self.model = settings.EMBEDDING_MODEL
+    def __init__(self, model=None, base_url=None, api_key=None, dimension=None):
+        self.api_key = api_key or settings.DASHSCOPE_API_KEY
+        self.base_url = (base_url or settings.EMBEDDING_BASE_URL or "").rstrip("/")
+        self.model = model or settings.EMBEDDING_MODEL
+        self._dimension = dimension or settings.EMBEDDING_DIMENSION or 1024
 
-        if not self.api_key or not self.base_url:
-            raise ValueError("阿里云百炼 API 配置不完整")
+        if not self.api_key or not self.base_url or not self.model:
+            raise ValueError("请先在设置页面填写完整的嵌入模型配置")
 
     @property
     def dimension(self) -> int:
-        return 1024
+        return self._dimension
 
     def __call__(self, input: Union[str, List[str]]) -> List[List[float]]:
         """为文本列表生成嵌入向量（自动分批、批间并行、失败重试）"""
@@ -66,7 +67,10 @@ class AliyunEmbeddingFunction:
                 if len(rows) != len(texts):
                     raise ValueError(f"API 返回条数不符: 期望 {len(texts)}, 实际 {len(rows)}")
                 rows.sort(key=lambda r: r.get("index", 0))
-                return [r["embedding"] for r in rows]
+                vectors = [r["embedding"] for r in rows]
+                if any(len(vector) != self.dimension for vector in vectors):
+                    raise ValueError(f"嵌入向量维度与配置 {self.dimension} 不一致，请检查模型输出维度")
+                return vectors
             except Exception as e:
                 last_error = e
                 if attempt < self.MAX_RETRIES - 1:

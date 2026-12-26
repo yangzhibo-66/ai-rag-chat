@@ -1,4 +1,4 @@
-import os, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+import os, secrets, shutil, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -38,10 +38,11 @@ def ensure_backend_env():
         return
     example = BACKEND / ".env.example"
     if example.exists():
-        shutil.copyfile(example, env)
-        print("[env] created backend/.env from .env.example")
-        print("[env] NOTICE: fill in OPENAI_API_KEY / DASHSCOPE_API_KEY / SECRET_KEY for full features;")
-        print("[env] the backend still starts without them (AI features degrade).")
+        content = example.read_text(encoding="utf-8")
+        content = content.replace("SECRET_KEY=", f"SECRET_KEY={secrets.token_urlsafe(48)}", 1)
+        env.write_text(content, encoding="utf-8")
+        print("[env] created backend/.env with a private signing key")
+        print("[env] Model settings are empty. After login, configure chat and embeddings in Settings.")
     else:
         print("[env] WARN: no backend/.env or backend/.env.example found - backend may fail to start.")
 

@@ -50,12 +50,24 @@ class ClearHistoryRequest(BaseModel):
 
 
 class AIConfigUpdate(BaseModel):
-    model: str
-    base_url: Optional[str] = None
-    api_key: Optional[str] = None
+    model: str = Field(default="", max_length=200)
+    base_url: Optional[str] = Field(default=None, max_length=500)
+    api_key: Optional[str] = Field(default=None, max_length=500)
+    embedding_model: Optional[str] = Field(default=None, max_length=200)
+    embedding_base_url: Optional[str] = Field(default=None, max_length=500)
+    embedding_api_key: Optional[str] = Field(default=None, max_length=500)
+    embedding_dimension: Optional[int] = Field(default=None, ge=1, le=65536)
+    reset_defaults: bool = False
 
 
 class AIConfigResponse(BaseModel):
     model: str
     base_url: Optional[str] = None
     has_api_key: bool  # don't expose the key itself, just whether it's set
+    embedding_model: str
+    embedding_base_url: str
+    has_embedding_api_key: bool
+    embedding_dimension: Optional[int] = None
+    chat_configured: bool
+    embedding_configured: bool
+    defaults: dict

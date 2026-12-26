@@ -161,6 +161,16 @@ async def ask(
     user_id: Optional[int] = current_user.id if current_user else None
     session_id = body.session_id or str(uuid.uuid4())
 
+    from services.model_config import account_chat_config, chat_config, require_embedding
+    resolved = account_chat_config(user_id) if user_id else chat_config()
+    if not all(resolved.values()):
+        return _fail("请先在设置页面填写完整的对话模型配置")
+    if mode == "rag_selected" and user_id:
+        try:
+            require_embedding(user_id)
+        except ValueError as exc:
+            return _fail(str(exc))
+
     # Persist user message and create/load session (authenticated only)
     history: list[dict] = []
     if current_user:
@@ -382,6 +392,16 @@ async def ask_sync(
 
     user_id = current_user.id if current_user else None
     session_id = body.session_id or str(uuid.uuid4())
+
+    from services.model_config import account_chat_config, chat_config, require_embedding
+    resolved = account_chat_config(user_id) if user_id else chat_config()
+    if not all(resolved.values()):
+        return _fail("请先在设置页面填写完整的对话模型配置")
+    if mode == "rag_selected" and user_id:
+        try:
+            require_embedding(user_id)
+        except ValueError as exc:
+            return _fail(str(exc))
 
     history: list[dict] = []
     if current_user:

@@ -35,8 +35,22 @@ def _ensure_categories_schema() -> None:
     models.DocumentCategory.__table__.create(bind=database.engine, checkfirst=True)
 
 
+def _ensure_ai_config_schema() -> None:
+    columns = {column["name"] for column in inspect(database.engine).get_columns("user_ai_configs")}
+    with database.engine.begin() as conn:
+        for name, kind in (
+            ("embedding_model", "VARCHAR(200)"),
+            ("embedding_base_url", "VARCHAR(500)"),
+            ("embedding_api_key", "VARCHAR(500)"),
+            ("embedding_dimension", "INTEGER"),
+        ):
+            if name not in columns:
+                conn.execute(text(f"ALTER TABLE user_ai_configs ADD COLUMN {name} {kind}"))
+
+
 _ensure_documents_schema()
 _ensure_categories_schema()
+_ensure_ai_config_schema()
 
 app = FastAPI(title="AI Knowledge Base API", version="1.0.0")
 

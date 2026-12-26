@@ -2,7 +2,7 @@
   <div class="settings-page">
     <div class="page-header">
       <h1 class="page-title">设置</h1>
-      <p class="page-desc">自定义 AI 大模型配置，保存后立即生效</p>
+      <p class="page-desc">配置对话模型与嵌入模型，保存后生效</p>
     </div>
 
     <div class="settings-card">
@@ -13,9 +13,15 @@
           </svg>
         </div>
         <span>AI 模型配置</span>
+        <span v-if="!chatConfigured || !embeddingConfigured" class="config-badge">待配置</span>
       </div>
 
+      <el-alert v-if="!loading && (!chatConfigured || !embeddingConfigured)" class="setup-notice" type="info" :closable="false" show-icon>
+        请填写模型提供商提供的模型名称、API 地址和 API Key。RAG 文档问答还需要配置嵌入模型及其向量维度。
+      </el-alert>
       <el-form
+        v-loading="loading"
+        :disabled="loading || saving"
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -23,6 +29,7 @@
         class="settings-form"
         @submit.prevent
       >
+        <h2 class="section-title">对话模型</h2>
         <el-form-item label="模型名称" prop="model">
           <el-input
             v-model="form.model"
@@ -35,7 +42,7 @@
         <el-form-item label="API Base URL" prop="base_url">
           <el-input
             v-model="form.base_url"
-            placeholder="留空则使用默认 Anthropic 地址"
+            placeholder="留空则使用服务器默认地址"
             clearable
           />
           <div class="field-hint">兼容 OpenAI 格式的第三方接口地址，例如 https://api.example.com</div>
@@ -56,9 +63,32 @@
               </svg>
               已保存密钥，留空则不更改
             </span>
-            <span v-else>Key 将加密存储于服务器，仅用于 AI 请求</span>
+            <span v-else>请填写模型提供商提供的 API Key。</span>
           </div>
         </el-form-item>
+
+        <h2 class="section-title section-title--embedding">嵌入模型</h2>
+        <p class="section-desc">用于将知识库文档和问题转换为向量，支持 OpenAI 兼容的 Embeddings 接口。</p>
+        <el-form-item label="嵌入模型名称" prop="embedding_model">
+          <el-input v-model="form.embedding_model" placeholder="例如：text-embedding-v4" clearable />
+        </el-form-item>
+        <el-form-item label="嵌入 API Base URL" prop="embedding_base_url">
+          <el-input v-model="form.embedding_base_url" placeholder="例如：https://dashscope.aliyuncs.com/compatible-mode/v1" clearable />
+          <div class="field-hint">填写基础地址，系统会自动追加 /embeddings；留空使用服务器默认地址。</div>
+        </el-form-item>
+        <el-form-item label="嵌入 API Key" prop="embedding_api_key">
+          <el-input v-model="form.embedding_api_key" type="password" show-password clearable
+            :placeholder="hasStoredEmbeddingKey ? '已保存（留空保持不变）' : '留空使用服务器默认密钥'" />
+          <div class="field-hint" :class="{ 'key-saved': hasStoredEmbeddingKey }">
+            {{ hasStoredEmbeddingKey ? '已配置密钥，留空则不更改' : '独立于对话模型密钥，留空使用服务器默认密钥' }}
+          </div>
+        </el-form-item>
+        <el-form-item label="向量维度" prop="embedding_dimension">
+          <el-input-number v-model="form.embedding_dimension" :min="1" :max="65536" :precision="0" placeholder="填写模型支持的向量维度" />
+          <div class="field-hint">必须与模型实际返回的向量维度一致，请参考模型提供商文档。</div>
+        </el-form-item>
+        <el-alert class="embedding-notice" type="warning" :closable="false" show-icon
+          title="更换嵌入模型、接口地址或向量维度后，请在知识库中重新处理已有文档，建立对应索引。" />
 
         <div class="form-actions">
           <el-button
@@ -68,7 +98,7 @@
           >
             保存配置
           </el-button>
-          <el-button @click="handleReset" :disabled="saving">重置为默认</el-button>
+          <el-button @click="handleReset" :disabled="saving">清除自定义配置</el-button>
         </div>
       </el-form>
     </div>
@@ -145,7 +175,7 @@
         <span>使用说明</span>
       </div>
       <ul class="info-list">
-        <li>模型名称和 API Key 为必填项，Base URL 可留空（默认使用 Anthropic 官方地址）</li>
+        <li>对话模型与嵌入模型分别配置，Base URL 和密钥留空时使用服务器默认值</li>
         <li>若使用第三方 OpenAI 兼容接口，请填写对应的 Base URL 和模型名称</li>
         <li>配置仅对当前账号生效，不影响其他用户</li>
         <li>API Key 保存在服务器端，不会在客户端明文暴露</li>
@@ -164,13 +194,22 @@ const passwordFormRef = ref(null)
 const saving = ref(false)
 const changingPassword = ref(false)
 const hasStoredKey = ref(false)
+const hasStoredEmbeddingKey = ref(false)
+const chatConfigured = ref(false)
+const embeddingConfigured = ref(false)
+const resetPending = ref(false)
+const defaults = reactive({})
 const loading = ref(true)
 
 // 使用 reactive 而不是 ref，并设置默认值
 const form = reactive({
-  model: 'claude-opus-4-7',  // 设置默认值
+  model: '',
   base_url: '',
   api_key: '',
+  embedding_model: '',
+  embedding_base_url: '',
+  embedding_api_key: '',
+  embedding_dimension: null,
 })
 
 const passwordForm = reactive({
@@ -180,7 +219,9 @@ const passwordForm = reactive({
 })
 
 const rules = {
-  model: [{ required: true, message: '请填写模型名称', trigger: 'blur' }],
+  model: [{ required: true, whitespace: true, message: '请填写模型名称', trigger: 'blur' }],
+  embedding_model: [{ required: true, whitespace: true, message: '请填写嵌入模型名称', trigger: 'blur' }],
+  embedding_dimension: [{ required: true, type: 'number', min: 1, max: 65536, message: '请填写有效向量维度', trigger: 'change' }],
 }
 
 const validateConfirmPassword = (rule, value, callback) => {
@@ -204,27 +245,26 @@ const passwordRules = {
   confirm_password: [{ validator: validateConfirmPassword, trigger: 'blur' }],
 }
 
+function applyConfig(data) {
+  Object.assign(defaults, data.defaults || {})
+  for (const name of ['model', 'base_url', 'embedding_model', 'embedding_base_url', 'embedding_dimension']) {
+    form[name] = data[name] ?? defaults[name] ?? (name === 'embedding_dimension' ? null : '')
+  }
+  hasStoredKey.value = !!data.has_api_key
+  hasStoredEmbeddingKey.value = !!data.has_embedding_api_key
+  chatConfigured.value = !!data.chat_configured
+  embeddingConfigured.value = !!data.embedding_configured
+  form.api_key = ''
+  form.embedding_api_key = ''
+  resetPending.value = false
+}
+
 async function loadConfig() {
   loading.value = true
   try {
-    const data = await authApi.getAIConfig()
-    console.log('Loaded config:', data)  // 调试日志
-    
-    // 更新表单数据，如果后端返回空值则保持默认
-    form.model = data.model || 'claude-opus-4-7'
-    form.base_url = data.base_url || ''
-    hasStoredKey.value = !!data.has_api_key
-    
-    // 清除 API Key 字段（安全原因，不显示已保存的 key）
-    form.api_key = ''
+    applyConfig(await authApi.getAIConfig())
   } catch (error) {
-    console.error('加载配置失败:', error)
-    ElMessage.error('加载配置失败，使用默认配置')
-    // 出错时也保持默认值
-    form.model = 'claude-opus-4-7'
-    form.base_url = ''
-    form.api_key = ''
-    hasStoredKey.value = false
+    ElMessage.error('加载配置失败，请刷新后重试')
   } finally {
     loading.value = false
   }
@@ -237,12 +277,12 @@ async function handleSave() {
     return
   }
   
-  try {
-    // 验证表单
-    await formRef.value.validate()
-  } catch (error) {
-    console.error('表单验证失败:', error)
-    return
+  if (!resetPending.value) {
+    try {
+      await formRef.value.validate()
+    } catch {
+      return
+    }
   }
   
   saving.value = true
@@ -251,13 +291,18 @@ async function handleSave() {
       model: form.model.trim(),
       base_url: form.base_url.trim() || null,
       api_key: form.api_key.trim() || null,
+      embedding_model: form.embedding_model.trim(),
+      embedding_base_url: form.embedding_base_url.trim() || null,
+      embedding_api_key: form.embedding_api_key.trim() || null,
+      embedding_dimension: form.embedding_dimension,
+      reset_defaults: resetPending.value,
+
     }
     
-    console.log('Saving config:', { ...payload, api_key: payload.api_key ? '***' : null })
+
     
     const data = await authApi.updateAIConfig(payload)
-    hasStoredKey.value = !!data.has_api_key
-    form.api_key = ''  // 清空 API Key 输入框
+    applyConfig(data)
     ElMessage.success('配置已保存')
   } catch (error) {
     console.error('保存失败:', error)
@@ -268,10 +313,9 @@ async function handleSave() {
 }
 
 function handleReset() {
-  form.model = 'claude-opus-4-7'
-  form.base_url = ''
-  form.api_key = ''
-  ElMessage.info('已重置为默认配置，请点击保存生效')
+  Object.assign(form, { model: '', base_url: '', embedding_model: '', embedding_base_url: '', embedding_dimension: null, api_key: '', embedding_api_key: '' })
+  resetPending.value = true
+  ElMessage.info('点击保存将清除自定义模型配置和密钥')
 }
 
 async function handleChangePassword() {
@@ -383,6 +427,13 @@ onMounted(() => {
 .settings-form {
   padding: 20px;
 }
+
+.config-badge { margin-left: auto; padding: 3px 8px; border-radius: 999px; color: var(--c-warning, #b7791f); background: rgba(245, 158, 11, .12); font-size: 11px; font-weight: 500; }
+.setup-notice { margin: 18px 20px 0; width: auto; }
+.section-title { margin: 0 0 18px; font-size: 15px; color: var(--c-text); }
+.section-title--embedding { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--c-border); }
+.section-desc { margin: -8px 0 20px; font-size: 12px; line-height: 1.6; color: var(--c-text-3); }
+.embedding-notice { margin: 8px 0 20px; }
 
 .field-hint {
   margin-top: 5px;

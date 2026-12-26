@@ -100,9 +100,13 @@ class UserAIConfig(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
-    model = Column(String(200), nullable=False, default="claude-opus-4-7")
+    model = Column(String(200), nullable=False, default="")
     base_url = Column(String(500))  # custom API base URL, None = use default
     api_key = Column(String(500))   # custom API key, None = use server default
+    embedding_model = Column(String(200))
+    embedding_base_url = Column(String(500))
+    embedding_api_key = Column(String(500))
+    embedding_dimension = Column(Integer)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     user = relationship("User", backref="ai_config")

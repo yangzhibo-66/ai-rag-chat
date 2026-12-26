@@ -74,6 +74,10 @@ async def stream_response(
     effective_base_url = base_url or settings.OPENAI_BASE_URL
 
     # 检查配置
+    if not effective_model:
+        yield "（请先在设置页面填写对话模型配置）"
+        return
+
     if not effective_key:
         yield "（未配置 API Key，请在设置页面填写或在服务器 .env 文件中设置后重启服务）"
         return
@@ -172,7 +176,7 @@ def rewrite_query(question: str, model: Optional[str] = None, base_url: Optional
     effective_key = api_key or settings.OPENAI_API_KEY
     effective_model = model or settings.DEFAULT_MODEL
     effective_base_url = base_url or settings.OPENAI_BASE_URL
-    if not effective_key or not effective_base_url or not question.strip():
+    if not effective_key or not effective_base_url or not effective_model or not question.strip():
         return question
 
     try:
@@ -238,7 +242,7 @@ def check_answer_quality(
     effective_key = api_key or settings.OPENAI_API_KEY
     effective_model = model or settings.DEFAULT_MODEL
     effective_base_url = base_url or settings.OPENAI_BASE_URL
-    if not effective_key or not effective_base_url or not answer.strip():
+    if not effective_key or not effective_base_url or not effective_model or not answer.strip():
         return {"supported": True, "relevant": True, "reason": ""}
 
     prompt = (

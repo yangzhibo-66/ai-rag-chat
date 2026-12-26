@@ -27,13 +27,14 @@ class Settings(BaseSettings):
     # AI 配置（阿里云百炼 - OpenAI 兼容模式）
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_BASE_URL: Optional[str] = None
-    DEFAULT_MODEL: str
+    DEFAULT_MODEL: str = ""
     IMAGE_OCR_MODEL: Optional[str] = None
 
     # 阿里云百炼嵌入模型配置
     DASHSCOPE_API_KEY: Optional[str] = None
     EMBEDDING_BASE_URL: Optional[str] = None
-    EMBEDDING_MODEL: str
+    EMBEDDING_MODEL: str = ""
+    EMBEDDING_DIMENSION: Optional[int] = None
 
     # 向量数据库配置
     FAISS_DIR: str
@@ -53,9 +54,9 @@ class Settings(BaseSettings):
     RAG_TOP_K: int = 5                          # 最终送入上下文的 chunk 数
     RAG_RECALL_K: int = 20                      # 向量 / 关键词各路召回数
     RAG_RELEVANCE_THRESHOLD: float = 0.35       # 语义相似度阈值，低于则过滤
-    RAG_RERANK_ENABLED: bool = True             # 是否调用 Reranker（需 DASHSCOPE_API_KEY）
-    RERANK_MODEL: str = "gte-rerank-v2"
-    RERANK_BASE_URL: str = "https://dashscope.aliyuncs.com"
+    RAG_RERANK_ENABLED: bool = False             # 是否调用 Reranker（需 DASHSCOPE_API_KEY）
+    RERANK_MODEL: str = ""
+    RERANK_BASE_URL: str = ""
     KEYWORD_INDEX_DIR: str = "keyword_index"
 
     # PDF 解析配置
@@ -69,6 +70,7 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
+        env_ignore_empty = True
         extra = "ignore"  # 忽略 .env 中多余的字段
 
 

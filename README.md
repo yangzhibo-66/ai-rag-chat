@@ -4,7 +4,7 @@
 
 一个**检索增强生成（RAG）知识库对话系统**：上传 PDF / DOCX / Markdown / 图片等文档构建个人知识库，AI 基于文档内容回答问题 —— 带页码溯源、无依据拒答、答案-证据一致性自检，全部回答有据可查。
 
-支持多用户隔离、管理后台、用户自带模型配置（BYOK），并提供 RAG 检索质量评测工具。
+支持多用户隔离、管理后台、用户自带模型配置（BYOK），并提供 RAG 检索质量评测工具。仓库不预设模型、API 地址或密钥；首次登录后可在设置页分别填写对话和嵌入模型。
 
 ## ✨ 核心特性
 
@@ -115,7 +115,8 @@ python start.py
 cd backend
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-copy .env.example .env            # 填入 API Key 后保存
+copy .env.example .env            # 复制空配置模板；模型密钥在设置页填写
+# 将 SECRET_KEY= 改为随机值：python -c "import secrets; print(secrets.token_urlsafe(48))"
 .venv\Scripts\uvicorn main:app --host 127.0.0.1 --port 8000
 
 # 前端
@@ -131,22 +132,27 @@ docker build -t ai-rag-backend ./backend
 docker build -t ai-rag-frontend ./frontend
 ```
 
-> 首次启动自动建表；上传文档 → 系统解析分块 → 向量化入库 → 即可在聊天页勾选文档提问。
+> 首次启动自动建表。注册登录后，在“设置”填写对话模型的模型 ID、兼容 API 地址和 API Key，再填写嵌入模型的模型 ID、Embeddings API 地址、API Key 和输出维度。保存后上传文档即可启用 RAG。账号模型密钥保存在本地数据库，不会写入 GitHub。
 
-## ⚙️ 配置说明（`backend/.env`，参考 `.env.example`）
+## ⚙️ 首次配置与环境变量
+
+全新安装时 `.env.example` 中模型与 API 密钥均为空。运行 `python start.py` 会自动创建带随机 JWT 签名密钥的私有 `backend/.env`。首次启动后，在“设置”分别填写对话模型与嵌入模型。未完成配置时，系统会提示前往设置，不会向空接口发送请求。模型名称、兼容 API 地址、密钥和向量维度请以模型提供商文档为准；账号模型密钥保存在服务端数据库，不会向前端明文返回。
+
+已有部署可继续通过私有 `backend/.env` 配置服务器默认模型。请勿将真实密钥放入 `.env.example` 或提交到 GitHub。
+
+环境变量（参考 `backend/.env.example`）：
 
 | 变量 | 说明 |
 | --- | --- |
-| `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 对话模型走 OpenAI 兼容接口（默认阿里云百炼 DashScope） |
-| `DEFAULT_MODEL` | 对话模型，如 `qwen-vl-max`（支持图片理解） |
+| `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `DEFAULT_MODEL` | 可选服务器默认对话配置；可留空，账号也可在设置页独立配置 |
 | `IMAGE_OCR_MODEL` | 扫描页/大图 OCR 用的多模态模型 |
-| `DASHSCOPE_API_KEY` / `EMBEDDING_MODEL` | 嵌入与精排（`text-embedding-v4` / `gte-rerank-v2`） |
+| `DASHSCOPE_API_KEY` / `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` / `EMBEDDING_DIMENSION` | 可选服务器默认嵌入配置；可留空，账号也可在设置页独立配置 |
 | `SECRET_KEY` | JWT 签名密钥，**生产环境必须修改** |
 | `DATABASE_URL` | 默认 SQLite；可切换 MySQL（`mysql+aiomysql://...`） |
 | `VECTOR_STORE_BACKEND` | `chroma`（默认）/ `faiss` / `mock`，失败自动降级 |
 | `CHUNK_*` | 分块目标长度 / 上限 / 重叠 / 最小长度 |
 | `RAG_TOP_K` / `RAG_RECALL_K` / `RAG_RELEVANCE_THRESHOLD` | 最终上下文条数 / 双路召回数 / 相关性阈值 |
-| `RAG_RERANK_ENABLED` / `RERANK_MODEL` | 是否启用精排及模型名 |
+| `RAG_RERANK_ENABLED` / `RERANK_MODEL` / `RERANK_BASE_URL` | 可选服务器默认精排配置；默认关闭 |
 | `RAG_VERIFY_ENABLED` / `RAG_QUERY_REWRITE_ENABLED` | 答案自检 / 检索为空查询改写 |
 | `RAG_OCR_MAX_PAGES` | 单文档 OCR 页数上限（控制成本） |
 | `CORS_ALLOW_ORIGINS` | 生产环境允许的前端来源（`APP_ENV=prod` 时生效） |

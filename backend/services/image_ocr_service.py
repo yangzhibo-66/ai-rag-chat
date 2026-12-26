@@ -42,12 +42,12 @@ def extract_image_text(file_path: str, file_type: str | None = None) -> str:
 
 def extract_image_text_from_bytes(img_bytes: bytes, mime: str = "image/png") -> str:
     """对图片字节流执行 OCR / 多模态识别，供 PDF 扫描页渲染后复用。"""
-    api_key = settings.OPENAI_API_KEY
-    base_url = settings.OPENAI_BASE_URL
-    model = settings.IMAGE_OCR_MODEL or settings.DEFAULT_MODEL
+    from services.model_config import current_chat_config
+    config = current_chat_config()
+    api_key, base_url, model = config["api_key"], config["base_url"], config["model"]
 
-    if not api_key or not base_url:
-        raise ValueError("未配置图片 OCR 所需的 OPENAI_API_KEY 或 OPENAI_BASE_URL")
+    if not api_key or not base_url or not model:
+        raise ValueError("请先在设置页面配置支持图片理解的对话模型，以识别图片或扫描页")
     if not img_bytes:
         raise ValueError("图片文件为空")
 

@@ -87,8 +87,13 @@ def _process_document(
             doc.status = "processing"
             db.commit()
 
+            if Path(file_path).stat().st_size == 0:
+                raise ValueError("文件为空（0 B），请先写入内容并保存后再上传")
+
             # 按页面类型路由解析（PDF 扫描页 OCR、表格转 Markdown 等），输出结构块
-            blocks = extract_structured(file_path, file_type)
+            from services.model_config import use_account_chat
+            with use_account_chat(user_id):
+                blocks = extract_structured(file_path, file_type)
             if not blocks:
                 raise ValueError("无法从文件中提取文本内容")
 
@@ -306,6 +311,20 @@ async def upload_document(
             file_path.unlink()
         return _fail_response(status.HTTP_500_INTERNAL_SERVER_ERROR, "保存文件失败")
 
+    if total_size == 0:
+        file_path.unlink(missing_ok=True)
+        return _fail_response(
+            status.HTTP_400_BAD_REQUEST,
+            "文件为空（0 B），请先写入内容并保存后再上传",
+        )
+
+    from services.model_config import require_embedding
+    try:
+        require_embedding(current_user.id)
+    except ValueError as exc:
+        file_path.unlink(missing_ok=True)
+        return _fail_response(status.HTTP_400_BAD_REQUEST, str(exc))
+
     fallback_mime = f"image/{'jpeg' if ext == '.jpg' else ext.lstrip('.')}" if content_type == "image" else f"application/{ext.lstrip('.')}"
 
     file_hash = hasher.hexdigest()
@@ -466,6 +485,11 @@ async def reprocess_document(
     if not file_path.exists():
         return _fail("原始文件不存在，无法重新处理")
 
+    from services.model_config import require_embedding
+    try:
+        require_embedding(current_user.id)
+    except ValueError as exc:
+        return _fail(str(exc))
     retrieval.delete_document(current_user.id, doc_id)
     doc.status = "processing"
     doc.processing_error = None

@@ -169,24 +169,31 @@ def refresh_token(data: RefreshRequest, db: Session = Depends(get_db)):
     return _ok({"token": token, "refresh_token": new_refresh_token}, "Token 已刷新")
 
 
+def _ai_config_data(cfg):
+    from services.model_config import chat_config, embedding_config
+    chat = chat_config(cfg)
+    embedding = embedding_config(cfg)
+    return {
+        "model": chat["model"], "base_url": chat["base_url"],
+        "has_api_key": bool(chat["api_key"]),
+        "embedding_model": embedding["model"],
+        "embedding_base_url": embedding["base_url"],
+        "embedding_dimension": embedding["dimension"],
+        "has_embedding_api_key": bool(embedding["api_key"]),
+        "chat_configured": all(chat.values()),
+        "embedding_configured": all(embedding.values()),
+        "defaults": {"model": "", "base_url": "", "embedding_model": "",
+                     "embedding_base_url": "", "embedding_dimension": None},
+    }
+
+
 @router.get("/ai-config")
 def get_ai_config(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     cfg = db.query(UserAIConfig).filter(UserAIConfig.user_id == current_user.id).first()
-    if not cfg:
-        from config import settings
-        return _ok({
-            "model": settings.DEFAULT_MODEL,
-            "base_url": "",
-            "has_api_key": bool(settings.OPENAI_API_KEY),
-        })
-    return _ok({
-        "model": cfg.model,
-        "base_url": cfg.base_url or "",
-        "has_api_key": bool(cfg.api_key),
-    })
+    return _ok(_ai_config_data(cfg))
 
 
 @router.put("/ai-config")
@@ -195,23 +202,32 @@ def update_ai_config(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    from urllib.parse import urlparse
+    for address in (data.base_url, data.embedding_base_url):
+        if address and (urlparse(address).scheme not in ("http", "https") or not urlparse(address).netloc):
+            return _fail("API Base URL 必须是有效的 http/https 地址")
+    if not data.model.strip() or (data.embedding_model is not None and data.embedding_model.strip() == ""):
+        return _fail("模型名称不能只包含空格")
     cfg = db.query(UserAIConfig).filter(UserAIConfig.user_id == current_user.id).first()
-    if cfg:
-        cfg.model = data.model
-        cfg.base_url = data.base_url or None
-        if data.api_key:  # only update key if a new one is provided
-            cfg.api_key = data.api_key
-    else:
-        cfg = UserAIConfig(
-            user_id=current_user.id,
-            model=data.model,
-            base_url=data.base_url or None,
-            api_key=data.api_key or None,
-        )
+    if data.reset_defaults:
+        if cfg:
+            db.delete(cfg)
+            db.commit()
+        return _ok(_ai_config_data(None), "已清除自定义模型配置")
+    if not cfg:
+        cfg = UserAIConfig(user_id=current_user.id, model=data.model.strip())
         db.add(cfg)
+    cfg.model = data.model.strip()
+    cfg.base_url = (data.base_url or "").strip().rstrip("/") or None
+    if data.api_key and data.api_key.strip():
+        cfg.api_key = data.api_key.strip()
+    for name in ("embedding_model", "embedding_base_url", "embedding_dimension"):
+        if name in data.model_fields_set:
+            value = getattr(data, name)
+            if isinstance(value, str):
+                value = value.strip().rstrip("/") if name.endswith("url") else value.strip()
+            setattr(cfg, name, value or None)
+    if data.embedding_api_key and data.embedding_api_key.strip():
+        cfg.embedding_api_key = data.embedding_api_key.strip()
     db.commit()
-    return _ok({
-        "model": cfg.model,
-        "base_url": cfg.base_url or "",
-        "has_api_key": bool(cfg.api_key),
-    }, "AI 配置已保存")
+    return _ok(_ai_config_data(cfg), "AI 配置已保存")

@@ -326,6 +326,7 @@ const handleSizeChange = (s) => { pageSize.value = s; currentPage.value = 1; loa
 const handleCurrentChange = (p) => { currentPage.value = p; loadDocuments() }
 
 const beforeUpload = (file) => {
+  if (file.size === 0) { ElMessage.error('文件为空（0 B），请先写入内容并保存后再上传'); return false }
   const ext = '.' + file.name.split('.').pop().toLowerCase()
   if (!['.pdf','.docx','.txt','.md','.png','.jpg','.jpeg','.webp','.bmp'].includes(ext)) { ElMessage.error('不支持该文件格式'); return false }
   if (file.size > 50 * 1024 * 1024) { ElMessage.error('文件超过 50MB 限制'); return false }

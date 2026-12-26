@@ -50,7 +50,8 @@ def search(
         try:
             from services.ai_service import rewrite_query
 
-            rewritten = rewrite_query(query)
+            from services.model_config import account_chat_config
+            rewritten = rewrite_query(query, **account_chat_config(user_id))
             if rewritten and rewritten.strip() and rewritten.strip() != query.strip():
                 logger.info("检索为空，使用改写查询重试: %s", rewritten)
                 results = _hybrid_search(user_id, rewritten.strip(), document_ids=document_ids, top_k=top_k)

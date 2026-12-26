@@ -2,6 +2,8 @@
 .env
 .env.local
 .env.production
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -16,6 +18,10 @@ backend/uploads/
 backend/faiss_storage/
 backend/chroma_db/
 backend/keyword_index/
+backend/*.db-*
+backend/*.db.bak
+backend/rag_eval_report.json
+*.log
 
 # Frontend build & deps
 frontend/node_modules/
